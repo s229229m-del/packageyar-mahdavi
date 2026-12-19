@@ -1,124 +1,46 @@
 
-name: Build PackageYar APK
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
+android {
+    namespace = "com.packageyar.app"
+    compileSdk = 35
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+    defaultConfig {
+        applicationId = "com.packageyar.app"
+        minSdk = 23
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    }
 
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    buildFeatures {
+        compose = true
+    }
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
 
-      - name: Extract project
-        run: |
-          unzip -q PackageYar_Mahdavi_Android_Project.zip -d /tmp/packageyar
-          cp -R /tmp/packageyar/PackageYar_Android/. .
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material:material-icons-extended")
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Find Android SDK Manager
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | head -n 1)
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
-            exit 1
-          fi
-          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          "$SDKMANAGER" --version
-
-      - name: Install Android SDK
-        run: |
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-      - name: Fix Java and Kotlin JVM Target
-        run: |
-          FILE="app/build.gradle.kts"
-
-          if [ -f "$FILE" ]; then
-            cat >> "$FILE" <<'EOF'
-
-          android {
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
-          else
-            FILE="app/build.gradle"
-            if [ ! -f "$FILE" ]; then
-              echo "App Gradle file not found"
-              exit 1
-            fi
-
-            cat >> "$FILE" <<'EOF'
-
-          android {
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-
-          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          }
-          EOF
-          fi
-
-      - name: Build APK
-        id: build
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          gradle --no-daemon assembleDebug --stacktrace 2>&1 | tee build-log.txt
-
-      - name: Upload Build Log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PackageYar-Build-Log
-          path: build-log.txt
-          if-no-files-found: warn
-
-      - name: Check Build Result
-        if: steps.build.outcome == 'failure'
-        run: exit 1
-
-      - name: Upload APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PackageYar-Mahdavi-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+    debugImplementation("androidx.compose.ui:ui-tooling")
+}
