@@ -37,30 +37,71 @@ jobs:
       - name: Find Android SDK Manager
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | head -n 1)
-
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found"
             exit 1
           fi
-
           echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           "$SDKMANAGER" --version
 
       - name: Install Android SDK
         run: |
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+      - name: Fix Java and Kotlin JVM Target
+        run: |
+          FILE="app/build.gradle.kts"
+
+          if [ -f "$FILE" ]; then
+            cat >> "$FILE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+          else
+            FILE="app/build.gradle"
+            if [ ! -f "$FILE" ]; then
+              echo "App Gradle file not found"
+              exit 1
+            fi
+
+            cat >> "$FILE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+          fi
 
       - name: Build APK
         id: build
         continue-on-error: true
         run: |
           set -o pipefail
-          gradle --no-daemon assembleDebug --stacktrace --info 2>&1 | tee build-log.txt
+          gradle --no-daemon assembleDebug --stacktrace 2>&1 | tee build-log.txt
 
       - name: Upload Build Log
         if: always()
